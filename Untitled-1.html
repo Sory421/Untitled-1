@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mini RPG</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:#f3f7fb; display:flex;
+         align-items:center; justify-content:center; height:100vh; margin:0;}
+  .card { background:white; border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,0.08); padding:20px; width:360px; }
+  h1 { font-size:20px; margin:0 0 12px; text-align:center;}
+  .row { display:flex; gap:8px; margin-top:8px; }
+  button { flex:1; padding:8px 10px; border-radius:8px; border:1px solid #ddd; background:#fff; cursor:pointer; }
+  button:active { transform:translateY(1px); }
+  .stats, .log { font-size:14px; margin:8px 0; }
+  .log { height:160px; overflow:auto; background:#fafafa; padding:8px; border-radius:8px; border:1px solid #eee; }
+  .enemy { color:#b33; }
+  .player { color:#1b6; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Mini RPG - Browser</h1>
+    <div class="stats" id="stats"></div>
+    <div class="log" id="log"></div>
+
+    <div class="row" style="margin-top:10px;">
+      <button id="explore">Explorer</button>
+      <button id="town">Ville</button>
+    </div>
+    <div class="row">
+      <button id="attack">Attaquer</button>
+      <button id="defend">Défendre</button>
+      <button id="potion">Potion</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  function rand(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+
+  const player = {
+    name: "Héros",
+    maxHp: 40,
+    hp: 40,
+    atk: 6,
+    def: 1,
+    level: 1,
+    xp: 0,
+    gold: 0,
+    potions: 2
+  };
+
+  let enemy = null;
+  let defending = false;
+
+  const statsEl = document.getElementById('stats');
+  const logEl = document.getElementById('log');
+
+  function log(text, cls){
+    const p = document.createElement('div');
+    if(cls) p.className = cls;
+    p.textContent = text;
+    logEl.prepend(p);
+  }
+
+  function render(){
+    statsEl.innerHTML = `
+      <strong>${player.name}</strong> - PV: ${player.hp}/${player.maxHp} • ATK: ${player.atk} • DEF: ${player.def} • Niveau: ${player.level} • Potions: ${player.potions} • Or: ${player.gold}
+      <br/>
+      ${enemy ? `<span class="enemy">${enemy.name} - PV: ${enemy.hp}/${enemy.maxHp}</span>` : '<em>Aucun ennemi</em>'}
+    `;
+  }
+
+  function spawnEnemy(){
+    const templates = [
+      {name:"Squelette", hp:10+player.level*2, atk:3+player.level, def:0},
+      {name:"Gobelin", hp:8+player.level*2, atk:4+player.level, def:0},
+      {name:"Loup", hp:12+player.level*2, atk:5+player.level, def:1}
+    ];
+    const t = templates[rand(0,templates.length-1)];
+    enemy = { ...t, maxHp: t.hp };
+    log(`Un ${enemy.name} apparaît !`);
+    render();
+  }
+
+  function endCombat(victory){
+    if(victory){
+      const xp = rand(3,7), gold = rand(1,10);
+      player.xp += xp; player.gold += gold;
+      log(`Tu as vaincu ${enemy.name} ! XP +${xp}, Or +${gold}`, 'player');
+      if(player.xp >= player.level * 8){
+        player.xp -= player.level * 8;
+        player.level++;
+        player.maxHp += 5; player.atk += 2; player.def += 1; player.hp = player.maxHp;
+        log(`Niveau supérieur ! Niveau ${player.level}`, 'player');
+      }
+    } else {
+      log(`Tu as fui ou été vaincu...`, 'enemy');
+    }
+    enemy = null;
+    render();
+  }
+
+  function enemyTurn(){
+    if(!enemy || enemy.hp<=0) return;
+    const dmg = enemy.atk + rand(-1,2);
+    const effectiveDef = defending ? player.def + 2 : player.def;
+    const taken = Math.max(0, dmg - effectiveDef);
+    player.hp -= taken;
+    log(`${enemy.name} attaque : -${taken} PV`);
+    defending = false;
+    if(player.hp <= 0){
+      player.hp = 0;
+      log("Tu es mort... Recharge la page pour recommencer.", 'enemy');
+      disableActions(true);
+    }
+    render();
+  }
+
+  function disableActions(disabled){
+    document.querySelectorAll('button').forEach(b => b.disabled = disabled);
+  }
+
+  document.getElementById('explore').addEventListener('click', () => {
+    if(enemy){ log("Tu es déjà en combat !"); return; }
+    if(Math.random() < 0.8) spawnEnemy();
+    else log("Promenade tranquille...");
+  });
+
+  document.getElementById('town').addEventListener('click', () => {
+    if(enemy){ log("Impossible en combat."); return; }
+    const choice = prompt("Ville : 1 Soigner (5 or)  2 Acheter potion (5 or)  Annuler");
+    if(choice === '1'){
+      if(player.gold >= 5){ player.gold -= 5; player.hp = player.maxHp; log("Soigné au maximum."); }
+      else log("Pas assez d'or.");
+    } else if(choice === '2'){
+      if(player.gold >= 5){ player.gold -= 5; player.potions++; log("Potion achetée."); }
+      else log("Pas assez d'or.");
+    } else log("Tu pars.");
+    render();
+  });
+
+  document.getElementById('attack').addEventListener('click', () => {
+    if(!enemy){ log("Pas d'ennemi."); return; }
+    const dmg = player.atk + rand(-2,2);
+    const taken = Math.max(0, dmg - enemy.def);
+    enemy.hp -= taken;
+    log(`Tu attaques ${enemy.name} : -${taken} PV`);
+    if(enemy.hp <= 0){
+      endCombat(true);
+    } else {
+      setTimeout(enemyTurn, 300);
+    }
+    render();
+  });
+
+  document.getElementById('defend').addEventListener('click', () => {
+    if(!enemy){ log("Pas d'ennemi."); return; }
+    defending = true;
+    log("Tu te mets en garde (défense augmentée pour ce tour).");
+    setTimeout(enemyTurn, 300);
+  });
+
+  document.getElementById('potion').addEventListener('click', () => {
+    if(player.potions <= 0){ log("Pas de potion."); return; }
+    player.potions--;
+    const heal = rand(8,12);
+    player.hp = Math.min(player.maxHp, player.hp + heal);
+    log(`Tu bois une potion : +${heal} PV`);
+    if(enemy) setTimeout(enemyTurn, 300);
+    render();
+  });
+
+  // Initial render
+  render();
+  log("Bienvenue ! Clique sur Explorer pour trouver des ennemis.");
+})();
+</script>
+</body>
+</html>
+
